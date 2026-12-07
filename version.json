@@ -1,6 +1,6 @@
 {
-    "versionCode": 25,
-    "versionName": "1.5.11",
+    "versionCode": 26,
+    "versionName": "1.5.12",
     "apkUrl": "https://whatsappreplies.ispledger.com/whatsapp.apk",
-    "changelog": "v1.5.11: Photos a customer re-sends now reach the panel as pictures instead of \"Sent a photo\" text; albums and several photos sent in a row from one customer are attached too; the chat is opened once per missing file instead of every few seconds."
+    "changelog": "v1.5.12: Replies to customers whose number WhatsApp hides now go out even after their notification is gone (the chat was opened on this phone or swiped away): the app opens the chat, checks it is the right customer, types the reply and sends it."
 }

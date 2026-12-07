@@ -1068,8 +1068,12 @@ if ($path === '/status' && $method === 'POST') {
         // never hop to another device. One retry on the same phone (WhatsApp UI
         // hiccups are common), then report the failure to the support panel.
         $errLower = strtolower((string)$errorMessage);
+        // wrong-chat / no-chat-link / chat-link-refused (hidden-number replies,
+        // app 1.5.12+): a second try opens the same chat or finds the same
+        // nothing, so report at once.
         $permanent = strpos($errLower, 'not on whatsapp') !== false || strpos($errLower, 'invalid-phone') !== false
-            || strpos($errLower, 'not-installed') !== false;
+            || strpos($errLower, 'not-installed') !== false || strpos($errLower, 'wrong-chat') !== false
+            || strpos($errLower, 'no-chat-link') !== false || strpos($errLower, 'chat-link-refused') !== false;
         if (!$permanent && (int)($msg['retry_count'] ?? 0) == 0) {
             $db->prepare('UPDATE messages SET status = "pending", retry_count = 1, error_message = NULL WHERE id = ?')
                ->execute([$messageId]);
