@@ -1,6 +1,6 @@
 {
-    "versionCode": 27,
-    "versionName": "1.5.13",
+    "versionCode": 28,
+    "versionName": "1.5.14",
     "apkUrl": "https://whatsappreplies.ispledger.com/whatsapp.apk",
-    "changelog": "v1.5.13: Replies to customers whose number WhatsApp hides now find the chat even when its saved link fails or the app has restarted: the app opens WhatsApp's search, looks up the customer's last message (then their name), opens their chat, checks it is the right customer, types the reply and sends it."
+    "changelog": "v1.5.14: Hidden-number replies: when WhatsApp's search finds the customer, the app now opens their chat (1.5.13 found it but could not tap it), and it never mistakes the search box for the chat's message box."
 }
