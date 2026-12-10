@@ -821,10 +821,21 @@ if ($path === '/pending' && $method === 'GET') {
         unset($m['media_id']);
         // A hidden-number (LID) chat cannot be opened by number on the phone.
         try {
-            $lidSt = $db->prepare('SELECT is_lid FROM incoming_messages WHERE user_id = ? AND phone = ? ORDER BY id DESC LIMIT 1');
+            $lidSt = $db->prepare('SELECT is_lid, sender_name FROM incoming_messages WHERE user_id = ? AND phone = ? ORDER BY id DESC LIMIT 1');
             $lidSt->execute([$authUserId, $m['phone']]);
-            $m['lid'] = (bool)$lidSt->fetchColumn();
-        } catch (Exception $e) { $m['lid'] = false; }
+            $lidRow = $lidSt->fetch();
+            $m['lid'] = $lidRow ? (bool)$lidRow['is_lid'] : false;
+            // App 1.5.13+: when the chat's saved link does not open it, the phone
+            // finds the chat with WhatsApp's own search, first by the customer's
+            // last text message, then by their WhatsApp name.
+            if ($m['lid']) {
+                $m['chat_name'] = (string)($lidRow['sender_name'] ?? '');
+                $txtSt = $db->prepare('SELECT message FROM incoming_messages WHERE user_id = ? AND phone = ? AND whatsapp_type = ?
+                    AND (kind IS NULL OR kind = "text") ORDER BY id DESC LIMIT 1');
+                $txtSt->execute([$authUserId, $m['phone'], $m['whatsapp_type']]);
+                $m['chat_text'] = mb_substr(trim((string)$txtSt->fetchColumn()), 0, 300);
+            }
+        } catch (Exception $e) { $m['lid'] = $m['lid'] ?? false; }
     }
     unset($m);
     $messages = array_values($messages);
@@ -1034,6 +1045,9 @@ if ($path === '/status' && $method === 'POST') {
     $status = $input['status'] ?? null;
     // Devices sometimes report multi-KB stack traces; the column is varchar(500) and the fatal left messages dangling (19k/day on 2026-09-28).
     $errorMessage = isset($input['error_message']) ? mb_substr((string)$input['error_message'], 0, 500) : null;
+    // The whole report (screen dump and the app's step log) goes to message_log, a TEXT column:
+    // cut at 500 it lost the part that shows what WhatsApp had on screen.
+    $errorFull = isset($input['error_message']) ? mb_substr((string)$input['error_message'], 0, 20000) : null;
 
     if (!$messageId || !$status) {
         respond(400, ['error' => 'message_id and status are required']);
@@ -1068,20 +1082,21 @@ if ($path === '/status' && $method === 'POST') {
         // never hop to another device. One retry on the same phone (WhatsApp UI
         // hiccups are common), then report the failure to the support panel.
         $errLower = strtolower((string)$errorMessage);
-        // wrong-chat / no-chat-link / chat-link-refused (hidden-number replies,
-        // app 1.5.12+): a second try opens the same chat or finds the same
-        // nothing, so report at once.
+        // wrong-chat / no-chat-link / chat-link-refused / chat-not-found
+        // (hidden-number replies, app 1.5.12+): a second try opens the same
+        // chat or finds the same nothing, so report at once.
         $permanent = strpos($errLower, 'not on whatsapp') !== false || strpos($errLower, 'invalid-phone') !== false
             || strpos($errLower, 'not-installed') !== false || strpos($errLower, 'wrong-chat') !== false
-            || strpos($errLower, 'no-chat-link') !== false || strpos($errLower, 'chat-link-refused') !== false;
+            || strpos($errLower, 'no-chat-link') !== false || strpos($errLower, 'chat-link-refused') !== false
+            || strpos($errLower, 'chat-not-found') !== false;
         if (!$permanent && (int)($msg['retry_count'] ?? 0) == 0) {
             $db->prepare('UPDATE messages SET status = "pending", retry_count = 1, error_message = NULL WHERE id = ?')
                ->execute([$messageId]);
-            logAction($messageId, 'auto-retry', "Failed on its own phone, retrying once there: $errorMessage");
+            logAction($messageId, 'auto-retry', "Failed on its own phone, retrying once there: $errorFull");
         } else {
             $db->prepare('UPDATE messages SET status = "failed", error_message = ?, retry_count = ? WHERE id = ?')
                ->execute([$errorMessage, MAX_RETRY_COUNT, $messageId]);
-            logAction($messageId, 'failed', "Reply failed: $errorMessage");
+            logAction($messageId, 'failed', "Reply failed: $errorFull");
             reportStatusWebhook($authUserId, (int)$messageId, 'failed', $errorMessage ? strtok($errorMessage, "\n") : 'Send failed on the phone');
         }
     } else {
