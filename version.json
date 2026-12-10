@@ -1,6 +1,6 @@
 {
-    "versionCode": 28,
-    "versionName": "1.5.14",
+    "versionCode": 29,
+    "versionName": "1.5.15",
     "apkUrl": "https://whatsappreplies.ispledger.com/whatsapp.apk",
-    "changelog": "v1.5.14: Hidden-number replies: when WhatsApp's search finds the customer, the app now opens their chat (1.5.13 found it but could not tap it), and it never mistakes the search box for the chat's message box."
+    "changelog": "v1.5.15: Hidden-number replies should no longer get stuck searching. The app first tries to open the customer's chat directly, uses the chat as soon as it is on screen, and never searches for \"WA Business\" in place of the customer's name."
 }
