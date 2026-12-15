@@ -1,6 +1,6 @@
 {
-    "versionCode": 30,
-    "versionName": "1.5.16",
+    "versionCode": 31,
+    "versionName": "1.5.17",
     "apkUrl": "https://whatsappreplies.ispledger.com/whatsapp.apk",
-    "changelog": "v1.5.16: Photos that WhatsApp finishes downloading a few seconds after the message arrives now reach the support panel as pictures, not as \"📷 Sent a photo\"."
+    "changelog": "v1.5.17: Photos that WhatsApp finishes downloading a few seconds after the message arrives now reach the support panel as pictures, not as \"📷 Sent a photo\". A photo that still went through as text can now be fetched again from the phone."
 }

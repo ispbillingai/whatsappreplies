@@ -851,10 +851,51 @@ if ($path === '/pending' && $method === 'GET') {
         }
     }
 
-    respond(200, [
-        'count' => count($messages),
-        'messages' => $messages
-    ]);
+    // Files this phone forwarded as text only, asked for again (media_fetch,
+    // app 1.5.17+ which says "fetch" in caps). Each request is offered at most
+    // 3 times, 10 minutes apart; an older app never sees the key.
+    $fetch = [];
+    if ($deviceId && strpos($devCaps, 'fetch') !== false) {
+        try {
+            $fs = $db->prepare('SELECT id, phone, is_lid, whatsapp_type, kind, around_ts, size_hint, dedupe_key FROM media_fetch
+                WHERE device_id = ? AND user_id = ? AND offers < 3
+                  AND (status = "new" OR (status = "offered" AND offered_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)))
+                ORDER BY id LIMIT 3');
+            $fs->execute([$deviceId, $authUserId]);
+            foreach ($fs->fetchAll() as $f) {
+                $fetch[] = [
+                    'id' => (int)$f['id'], 'phone' => $f['phone'], 'lid' => (bool)$f['is_lid'],
+                    'whatsapp_type' => $f['whatsapp_type'], 'kind' => $f['kind'],
+                    'around_ms' => (int)$f['around_ts'] * 1000, 'size_hint' => (int)$f['size_hint'],
+                    'key' => (string)($f['dedupe_key'] ?? ''),
+                ];
+                $db->prepare('UPDATE media_fetch SET status = "offered", offers = offers + 1, offered_at = NOW() WHERE id = ?')->execute([$f['id']]);
+            }
+        } catch (Exception $e) { error_log('media_fetch offer: ' . $e->getMessage()); }
+    }
+
+    $out = ['count' => count($messages), 'messages' => $messages];
+    if ($fetch) $out['fetch'] = $fetch;
+    respond(200, $out);
+}
+
+// =============================================
+// POST /fetch-result - what the phone found for a media_fetch request.
+// Body: { id, status: found|none, note }. "found" turns into "done" when the
+// upload lands on /inbound-media with the same fetch_id.
+// =============================================
+if ($path === '/fetch-result' && $method === 'POST') {
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) respond(400, ['error' => 'Invalid JSON body']);
+    $deviceId = $authDeviceId ?: (string)($input['device_id'] ?? '');
+    $id = (int)($input['id'] ?? 0);
+    $st = ($input['status'] ?? '') === 'found' ? 'found' : 'none';
+    $note = mb_substr((string)($input['note'] ?? ''), 0, 1000);
+    if ($id <= 0 || $deviceId === '') respond(400, ['error' => 'id and device required']);
+    $db = getDB();
+    $db->prepare('UPDATE media_fetch SET status = IF(status = "done", "done", ?), result = ? WHERE id = ? AND device_id = ? AND user_id = ?')
+       ->execute([$st, $note, $id, $deviceId, $authUserId]);
+    respond(200, ['success' => true]);
 }
 
 // =============================================
@@ -965,6 +1006,16 @@ if ($path === '/inbound-media' && $method === 'POST') {
     $text = trim((string)($_POST['text'] ?? ''));
     $key = substr((string)($_POST['key'] ?? ''), 0, 64);
     if (strlen($phone) < 7) respond(400, ['error' => 'phone missing']);
+    // A file sent in answer to a media_fetch request: it is old on purpose,
+    // so it skips the backlog guard below and goes to the panel anyway.
+    $fetchId = 0;
+    if (!empty($_POST['fetch_id'])) {
+        try {
+            $fq = $db->prepare('SELECT id FROM media_fetch WHERE id = ? AND device_id = ? AND user_id = ?');
+            $fq->execute([(int)$_POST['fetch_id'], $deviceId, $authUserId]);
+            $fetchId = (int)$fq->fetchColumn();
+        } catch (Exception $e) { $fetchId = 0; }
+    }
 
     // Already have it (retry after a lost response)? Say so without touching disk.
     if ($key !== '') {
@@ -1008,7 +1059,10 @@ if ($path === '/inbound-media' && $method === 'POST') {
         }
         $newId = (int)$db->lastInsertId();
     }
-    if ($ts < time() - 3600) {
+    if ($fetchId) {
+        $db->prepare('UPDATE media_fetch SET status = "done", incoming_id = ? WHERE id = ?')->execute([$newId, $fetchId]);
+    }
+    if ($ts < time() - 3600 && !$fetchId) {
         $db->prepare("UPDATE incoming_messages SET webhook_status = 'skipped', webhook_response = 'too old to forward (backlog)', webhook_at = NOW() WHERE id = ?")->execute([$newId]);
         respond(200, ['success' => true, 'accepted' => true, 'id' => $newId, 'media_id' => $stored['id'], 'stale' => true]);
     }

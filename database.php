@@ -14,7 +14,7 @@ ini_set('error_log', __DIR__ . '/error.log');
  * applyMigrations() below, otherwise existing installs will never pick it up:
  * migrations only run when the recorded version is lower than this number.
  */
-define('WA_SCHEMA_VERSION', 9);
+define('WA_SCHEMA_VERSION', 10);
 
 function getDB() {
     static $pdo = null;
@@ -251,6 +251,29 @@ function applyMigrations($db) {
             INDEX idx_user_created (user_id, created_at),
             INDEX idx_device_sha (device_id, sha256),
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        // A file the phone forwarded as text only, asked for again (app 1.5.17+,
+        // "fetch" in caps). /pending offers it up to 3 times, 10 minutes apart;
+        // the phone uploads it with fetch_id or reports none on /fetch-result.
+        "CREATE TABLE IF NOT EXISTS media_fetch (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            device_id VARCHAR(64) NOT NULL,
+            phone VARCHAR(20) NOT NULL,
+            is_lid TINYINT(1) NOT NULL DEFAULT 0,
+            whatsapp_type ENUM('whatsapp', 'whatsapp_business') NOT NULL DEFAULT 'whatsapp',
+            kind VARCHAR(16) NOT NULL DEFAULT 'image',
+            around_ts INT UNSIGNED NOT NULL,
+            size_hint INT UNSIGNED NOT NULL DEFAULT 0,
+            dedupe_key VARCHAR(64) NULL,
+            incoming_id INT NULL,
+            status ENUM('new', 'offered', 'found', 'done', 'none') NOT NULL DEFAULT 'new',
+            offers TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            offered_at DATETIME NULL,
+            result VARCHAR(1000) NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_device_status (device_id, status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
     ];
 
