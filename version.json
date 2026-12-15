@@ -1,6 +1,6 @@
 {
-    "versionCode": 29,
-    "versionName": "1.5.15",
+    "versionCode": 30,
+    "versionName": "1.5.16",
     "apkUrl": "https://whatsappreplies.ispledger.com/whatsapp.apk",
-    "changelog": "v1.5.15: Hidden-number replies should no longer get stuck searching. The app first tries to open the customer's chat directly, uses the chat as soon as it is on screen, and never searches for \"WA Business\" in place of the customer's name."
+    "changelog": "v1.5.16: Photos that WhatsApp finishes downloading a few seconds after the message arrives now reach the support panel as pictures, not as \"📷 Sent a photo\"."
 }
