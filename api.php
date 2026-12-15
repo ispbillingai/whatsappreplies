@@ -825,6 +825,10 @@ if ($path === '/pending' && $method === 'GET') {
             $lidSt->execute([$authUserId, $m['phone']]);
             $lidRow = $lidSt->fetch();
             $m['lid'] = $lidRow ? (bool)$lidRow['is_lid'] : false;
+            // App 1.5.17: a visible-number reply whose chat holds other text in its
+            // message box replaces it only when the chat header is the customer's
+            // number or this name. Older apps read chat_name for hidden numbers only.
+            $m['chat_name'] = (string)($lidRow['sender_name'] ?? '');
             // App 1.5.13+: when the chat's saved link does not open it, the phone
             // finds the chat with WhatsApp's own search, first by the customer's
             // last text message, then by their WhatsApp name.
